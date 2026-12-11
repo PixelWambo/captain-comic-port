@@ -1,0 +1,18 @@
+# Original game files are NOT part of this repository (bring your own copy)
+*.EXE
+*.exe
+*.TT2
+*.tt2
+*.PT
+*.pt
+*.SHP
+*.shp
+*.EGA
+*.ega
+COMIC.DOC
+KEYS.DEF
+# build output, settings, saves
+*.o
+*.res
+comicport.cfg
+comic_slot*.sav

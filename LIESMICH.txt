@@ -1,0 +1,238 @@
+The Adventures of Captain Comic - nativer Windows-Port
+=====================================================
+Version 1.0 - Port by PixelWambo, made with Claude
+
+Das ist eine Neuumsetzung der Spiel-Engine von Captain Comic (Revision 5, 1991,
+Michael A. Denio) in C. Sie läuft direkt unter Windows 10/11 (64 Bit),
+ohne DOSBox und ohne Emulator.
+
+Die Engine enthält selbst keine Spieldaten. Grafiken, Level, Sounds und Musik
+werden beim Start aus deinen Originaldateien gelesen.
+
+
+INSTALLATION
+------------
+1. Kopiere CaptainComic.exe in den Ordner mit den Originaldateien
+   (COMIC.EXE, *.TT2, *.PT, *.SHP, SYS000.EGA ... SYS005.EGA).
+2. Starte CaptainComic.exe per Doppelklick.
+
+Windows SmartScreen kann beim ersten Start warnen, weil die Datei nicht
+signiert ist: "Weitere Informationen" -> "Trotzdem ausführen".
+
+Alternativ kann der Datenordner als Parameter übergeben werden:
+   CaptainComic.exe "C:\Spiele\Comic"
+
+
+STEUERUNG (Originalbelegung + Zusatztasten)
+-------------------------------------------
+  Pfeil links / rechts   laufen
+  Leertaste              springen (länger halten = höher)
+  Einfg  oder  Strg      Feuerball (Blastola Cola)
+  Alt    oder  Pfeil hoch   Tür öffnen (Schlüssel nötig)
+  Feststell oder Pfeil runter  teleportieren (Teleport-Stab nötig)
+  Esc                    Menü (Pause)
+  P                      Pause ohne Menü: das Bild bleibt sichtbar, oben steht
+                         "PAUSE"; P (oder Esc) spielt weiter
+  F1 / F2                Ton an / aus
+  F11 oder Alt+Enter     Vollbild an/aus
+
+Die Tasten für Laufen, Springen, Feuer, Tür und Teleport lassen sich im
+Menü unter "Tasten" ändern. Eine KEYS.DEF aus der DOS-Version wird beim
+ersten Start übernommen.
+
+
+GAMEPAD
+-------
+Xbox-kompatible Controller (XInput) werden automatisch erkannt, auch wenn
+sie erst während des Spiels angeschlossen werden.
+
+  Steuerkreuz / linker Stick   laufen, hoch = Tür, runter = Teleport
+  X oder B                     springen
+  A oder rechter Trigger       Feuerball
+  Y                            teleportieren
+  Start oder Back              Menü
+
+Die Belegung lässt sich im Menü unter "Tasten" ändern (Gerät: Gamepad).
+Der linke Stick wirkt immer wie das Steuerkreuz.
+
+In Menüs: Steuerkreuz wählen, A bestätigen, B zurück. Auf Titel- und
+Infobildern geht es mit A weiter.
+
+PlayStation- oder Switch-Controller funktionieren über Steam oder
+DS4Windows, die sie als Xbox-Controller ausgeben.
+
+
+MENÜ (Esc)
+----------
+Beim allerersten Start fragt das Programm nach der Sprache (Englisch,
+Deutsch, Italienisch, Spanisch, Portugiesisch, Russisch, Polnisch) und nach
+dem Spielmodus: "Moderner Modus" (moderner Sound, glattes Scrollen,
+Parallax, moderner Sprung an) oder "Klassik-Modus" (alles wie im Original).
+Beides lässt sich später im Menü ändern.
+
+Das Menü öffnet sich im Spiel und auch schon auf Titel-, Story- und
+Hilfebild (Esc bzw. Start am Gamepad). Dort kann man z. B. direkt einen
+Spielstand laden oder per "Neustart" sofort ins Spiel springen. Die Namen
+unten sind die der deutschen Sprache.
+
+  Pfeil hoch/runter  Eintrag wählen
+  Pfeil links/rechts Wert ändern (Lautstärke, Speicherplatz 1-5)
+  Enter              ausführen
+  Esc                weiterspielen (bzw. zurück aus einem Untermenü)
+  Q                  Programm beenden
+
+  Lautstärke      0 (aus) bis 10, Standard 5 (50 %); die Stufen folgen dem
+                  Gehör
+  Vollbild        an/aus (auch F11 oder Alt+Enter)
+  CRT-Filter      Röhrenmonitor-Look: Scanlines, leichte Unschärfe,
+                  RGB-Maske, abgedunkelte Ränder
+  Sprache         Enter öffnet die Liste aller Sprachen, links/rechts
+                  schaltet direkt um
+  Moderne Features  Untermenü:
+    Moderner Sound  an/aus (siehe unten), Standard: an
+    Weich scrollen  glattes Scrollen an/aus (siehe unten), Standard: an
+    Parallax        an/aus (siehe unten), Standard: an
+    Moderner Sprung an/aus (siehe unten), Standard: an
+    Cheats          Endlose Leben und Schutzzeit (siehe unten)
+  Speichern       speichert den kompletten Spielstand in Platz 1-5
+  Laden           lädt einen Spielstand (auch in ein anderes Level)
+  Tasten          Belegung für Tastatur oder Gamepad ändern (oben "Gerät"
+                  umschalten): Aktion wählen, Enter, neue Taste bzw. neuen
+                  Knopf drücken (Esc bricht ab). Ist die Taste schon belegt, werden
+                  die beiden getauscht. "Standard" stellt die Originalbelegung
+                  wieder her. F1-F4 und Esc sind reserviert.
+  Neustart        startet sofort ein neues Spiel, ohne Titelbilder
+                  (mit zwei Rückfragen)
+  Titelbild       bricht das laufende Spiel ab (mit Rückfrage)
+  Info            Captain Comic 1988 by Michael Denio, Port by PixelWambo,
+                  made with Claude, Versionsnummer
+  Beenden         schließt das Programm (mit Rückfrage)
+
+Spielstände (comic_slot1.sav ...) und Einstellungen (comicport.cfg) liegen im
+Spielordner. Ist der nicht beschreibbar (z. B. unter C:\Programme), landen sie
+in %APPDATA%\CaptainComic.
+
+
+MODERNER SPRUNG
+---------------
+Im Original lässt sich Comic in der Luft kaum lenken: er treibt in die alte
+Richtung weiter, und Umdrehen am Boden kostet einen Schritt. Mit "Moderner
+Sprung" (Standard: an):
+- direkte Steuerung in der Luft: Comic bewegt sich, solange du die Richtung
+  hältst, und hält sofort an bzw. dreht sofort um
+- Umdrehen am Boden ohne Verzögerung
+- Sprung-Puffer: Springen kurz vor der Landung wird beim Aufkommen ausgeführt
+- Gnadenfrist: kurz nach dem Verlassen einer Kante kann man noch springen
+- schnellere Reaktion: ein Sprung am Boden löst den nächsten Spielschritt
+  sofort aus (Verzögerung im Schnitt 25 statt 62 ms)
+- runder Sprungbogen: bei glattem Scrollen werden Auf- und Abwärtsbewegungen
+  über die Spielschritte gemittelt, statt Ecken im Bogen zu zeigen
+  (kostet ca. 55 ms Verzögerung nur bei der senkrechten Bewegung)
+Sprunghöhe, Schwerkraft und alles andere bleiben wie im Original.
+Wer das Original-Gefühl will, schaltet es im Menü aus.
+
+
+MODERNER SOUND
+--------------
+Die Geräusche und die Titelmusik stehen im Spiel als Tonfolgen. Das Original
+spielt sie als harte Rechtecktöne über den PC-Lautsprecher. "Moderner Sound"
+spielt exakt dieselben Töne in derselben Länge, aber weicher und voller:
+- sanftes Ein- und Ausklingen statt Knacken
+- Effekte gleiten zwischen den Tönen und haben einen tieferen Unterton
+- die Musik bekommt einen runderen Klang mit leichtem Vibrato
+- Stereo-Hall
+Ausgeschaltet klingt es wie der originale PC-Lautsprecher.
+
+
+PARALLAX
+--------
+In den Außenleveln (See, Wald, Weltraum) und hinter den Fenstern der
+Mondstation liegt eine zusätzliche Hintergrundebene, die langsamer scrollt
+als die Spielwelt und so Tiefe erzeugt:
+- See: die Berge mit Baumreihe, Inseln und Ufer (halbe Geschwindigkeit),
+  dahinter die Wolken (noch langsamer)
+- Wald: die Sterne des Originals
+- Weltraum: zwei Ebenen - Planeten, große Sterne und die Galaxie (langsamer),
+  ganz hinten die kleinen Sterne (am langsamsten). Die Mondberge bleiben vorn.
+  Es sind so viele Planeten zu sehen wie im Original.
+- Hütte (Räume mit Landschaftsfenster): hinter dem Fenster zwei Ebenen -
+  Bäume und Wasser (70 %), dahinter Himmel, Wolken und Berge (40 %); beide
+  setzen sich nach links und rechts gespiegelt nahtlos fort
+- Schloss: die Sterne hinter den Fenstern (ganz hinten)
+- Mondstation: hinter den Fenstern die kleinen Sterne (ganz hinten) sowie
+  Planeten und große Sterne
+Dafür werden die Objekte, die frei am Himmel schweben, automatisch erkannt
+und aus dem Vordergrund auf die Hintergrundebene verschoben (kleine Sterne
+dort etwas ausgedünnt, damit die Dichte gleich bleibt). Alles, worauf Comic
+laufen kann, sowie Häuser, Mauern, Brücken, das Schild, die Rakete, die
+Mondstation-Eingänge und Figuren bleiben im Vordergrund. Die übrigen
+Innenlevel bleiben wie sie sind.
+
+
+CHEATS
+Im Menü unter "Moderne Features" > "Cheats" (beides ist im Standard aus):
+  Endlose Leben   Es geht kein Leben verloren, das Spiel ist nie vorbei.
+  Schutzzeit      Nach einem Treffer ist Comic etwa 2 Sekunden lang
+                  unverwundbar; Gegner fliegen in dieser Zeit durch ihn
+                  hindurch. Ein Umriss um Comic blinkt dabei rot/gelb.
+
+
+Ebenen prüfen: Ist Parallax an, blenden die Tasten 1-4 einzelne Ebenen aus
+und wieder ein (oben links stehen Level und Abschnitt, z. B. "See 2", und welche
+Ebenen gerade sichtbar sind):
+  1 Vorne     alles, was mit der Spielwelt scrollt (Figuren bleiben sichtbar)
+  2 Berge     See: Berge, Bäume, Inseln, Wasser; Hütte: Fensterbild
+  3 Wolken / Planeten / Sterne (Wald)
+  4 Sterne    die kleinen Sterne (Weltraum, Mondstation)
+Taste 0 blendet alle Ebenen wieder ein.
+So lässt sich leicht sagen, auf welcher Ebene ein Bildteil liegt.
+
+
+GLATTES SCROLLEN
+----------------
+Das Original bewegt Bild und Figuren in 8-Pixel-Schritten, etwa 9-mal pro
+Sekunde. Mit "Weich scrollen" werden die Zwischenschritte bei jedem
+Bildschirm-Refresh berechnet, sodass Hintergrund, Comic und Gegner flüssig
+gleiten. Die Spiellogik bleibt dabei unverändert. Dafür zeigt das Bild den
+Spielstand mit ca. 1/10 Sekunde Verzögerung. Wer das merkt, schaltet es im
+Menü aus.
+
+
+UNTERSCHIEDE ZUR DOS-VERSION
+----------------------------
+- Das Textmodus-Startmenü (Tasten definieren / Joystick kalibrieren) fehlt;
+  das Spiel startet direkt mit dem Titelbild. Joystick wird nicht unterstützt.
+- Nach der Highscore-Liste geht es zurück zum Titelbild statt zurück zu DOS.
+- Zusätzliche Tasten (Strg, Pfeil hoch/runter, F11).
+- Esc öffnet ein Menü mit Lautstärke, glattem Scrollen und Spielständen
+  statt des einfachen Pausenbildes.
+- Das Bild wird im Seitenverhältnis 4:3 skaliert, wie auf einem Röhrenmonitor.
+- Der PC-Lautsprecher wird über die Soundkarte ausgegeben (original oder modern).
+
+Mit ausgeschaltetem "Moderner Sprung" entsprechen Spiellogik, Physik, Gegnerverhalten, Timing (ca. 9 Spielschritte pro Sekunde)
+und Grafikausgabe exakt dem Original. Das wurde geprüft, indem das
+Original-COMIC.EXE in einem 8086-Emulator parallel zum Port mit identischen
+Eingaben lief: Spielzustand und jedes angezeigte Bild waren Tick für Tick
+byte-identisch.
+
+
+AUS DEM QUELLCODE BAUEN
+-----------------------
+Mit MinGW-w64 (unter Windows über MSYS2 oder unter Linux als Cross-Compiler):
+
+  cd src
+  x86_64-w64-mingw32-windres icon.rc -O coff -o icon.res
+  x86_64-w64-mingw32-gcc -std=c99 -O2 -s -static -mwindows -o CaptainComic.exe ^
+      comic.c synth.c win32_main.c icon.res -lwinmm -lgdi32 -luser32 -lm
+
+Dateien:
+  src/comic.c          Spiel-Engine (plattformunabhängig)
+  src/win32_main.c     Windows-Fenster, Tastatur, Gamepad, CRT-Filter
+  src/synth.c          Klangerzeugung (Original und modern)
+  src/platform.h       Schnittstelle zwischen beiden
+  src/font8x8_basic.h, font8x8_ext_latin.h
+                       8x8-Zeichensatz für Highscore-Liste und Menü
+                       (Public Domain, Daniel Hepper / Marcel Sondaar)
+  src/font8x8_extra.h  polnische und kyrillische Buchstaben im selben Stil
+  src/lang.h           Menütexte in allen sieben Sprachen
+  src/icon.ico, icon.rc  Programm-Icon
