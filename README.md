@@ -27,7 +27,7 @@ With MinGW-w64 (Linux cross compiler or MSYS2 on Windows):
 
     ./build.sh
 
-Details (German): see `LIESMICH.txt`.
+Details: see `README.txt`.
 
 ## Credits
 - Captain Comic © 1988 Michael A. Denio
