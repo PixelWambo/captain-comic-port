@@ -14,6 +14,8 @@ reimplemented in C from the original shareware release (Revision 5).
 - Cheats: infinite lives, i-frames, invincibility
 - Menus in English, German, Italian, Spanish, Portuguese, Russian and Polish
 
+<img width="804" height="380" alt="lake_modern_vs_classic" src="https://github.com/user-attachments/assets/9301f7ea-5b22-45a0-9e12-05258b892d62" />
+
 ## You need the original game files
 This repository contains **no game data**. Put `CaptainComic.exe` into a folder with the
 files of the freely distributed shareware version of Captain Comic (Revision 5):
