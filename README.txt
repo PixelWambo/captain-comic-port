@@ -1,6 +1,6 @@
 The Adventures of Captain Comic - native Windows port
 ====================================================
-Version 1.0 - Port by PixelWambo, made with Claude
+Version 1.1 - Port by PixelWambo, made with Claude
 
 This is a reimplementation of the Captain Comic game engine (Revision 5, 1991,
 Michael A. Denio) in C. It runs directly on Windows 10/11 (64-bit), without
