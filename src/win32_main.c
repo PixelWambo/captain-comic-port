@@ -38,7 +38,11 @@ static int              g_fullscreen;
 static WINDOWPLACEMENT  g_wp;
 static unsigned char    g_down[128];
 static char             g_gamedir[MAX_PATH];
-static int              g_showfps;
+#ifndef FPS_BUILD
+#define FPS_BUILD 0
+#endif
+static int              g_showfps = FPS_BUILD;   /* -fps, or always on in the FPS build */
+extern char             font8x8_basic[128][8];
 static int              g_kok;              /* vblank event usable */
 static uint64_t         g_refresh_us = 16667;
 
@@ -221,9 +225,30 @@ static void pad_poll(void)
     g_padbtn = b;
 }
 
+/* frame-rate overlay: two lines in the top left corner, also visible in fullscreen */
+static char g_fpsline[2][48];
+static void fps_overlay(uint32_t *f)
+{
+    int l, i, r, c, len[2], w = 0;
+    for (l = 0; l < 2; l++) { len[l] = (int)strlen(g_fpsline[l]); if (len[l] > w) w = len[l]; }
+    if (!w) return;
+    for (r = 0; r < 20; r++) for (c = 0; c < w * 8 + 4 && c < 320; c++) f[r * 320 + c] = 0x000000;
+    for (l = 0; l < 2; l++)
+        for (i = 0; i < len[l]; i++) {
+            const char *g = font8x8_basic[g_fpsline[l][i] & 0x7f];
+            for (r = 0; r < 8; r++) for (c = 0; c < 8; c++)
+                if ((g[r] >> c) & 1) {
+                    int x = 2 + i * 8 + c;
+                    if (x < 320) f[(2 + l * 9 + r) * 320 + x] = l == 0 ? 0xffff55 : 0xffffff;
+                }
+        }
+}
+
 void plat_present(const uint32_t *rgb)
 {
     HDC dc;
+    static uint32_t ov[320 * 200];
+    if (g_showfps) { memcpy(ov, rgb, sizeof ov); fps_overlay(ov); rgb = ov; }
     EnterCriticalSection(&g_lock);
     if (memcmp(g_frame, rgb, sizeof g_frame) != 0) { memcpy(g_frame, rgb, sizeof g_frame); g_crtdirty = 1; }
     LeaveCriticalSection(&g_lock);
@@ -236,10 +261,20 @@ void plat_present(const uint32_t *rgb)
         if (t_last && t - t_last > worst) worst = t - t_last;
         t_last = t; n++;
         if (t - t_sec >= 1000000) {
-            char title[96];
-            snprintf(title, sizeof title, "Captain Comic - %d fps, longest frame %.1f ms, display %.0f Hz%s",
-                     n, worst / 1000.0, 1000000.0 / (double)g_refresh_us, g_kok ? " (vblank)" : g_dwmflush ? " (DWM)" : "");
+            char title[128];
+            const char *sync = g_kok ? "vblank" : g_dwmflush ? "DWM" : "timer";
+            double hz = 1000000.0 / (double)g_refresh_us;
+            snprintf(title, sizeof title, "Captain Comic - %d fps, longest frame %.1f ms, display %.0f Hz (%s)",
+                     n, worst / 1000.0, hz, sync);
             SetWindowTextA(g_hwnd, title);
+            snprintf(g_fpsline[0], sizeof g_fpsline[0], "%d FPS  max %.1f ms", n, worst / 1000.0);
+            snprintf(g_fpsline[1], sizeof g_fpsline[1], "%.0f Hz %s%s", hz, sync, g_fullscreen ? " full" : " window");
+            {   /* the same numbers, once a second, into fps_log.txt next to the game */
+                static FILE *lf; static int tried;
+                if (!tried) { char path[MAX_PATH + 16]; tried = 1; snprintf(path, sizeof path, "%s\\fps_log.txt", g_gamedir); lf = fopen(path, "w"); }
+                if (lf) { fprintf(lf, "%llu s: %d fps, longest frame %.1f ms, %.0f Hz, %s, %s\n",
+                                  (unsigned long long)(t / 1000000), n, worst / 1000.0, hz, sync, g_fullscreen ? "fullscreen" : "window"); fflush(lf); }
+            }
             t_sec = t; n = 0; worst = 0;
         }
     }
