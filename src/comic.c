@@ -429,7 +429,6 @@ static const char *glyph(unsigned cp)
     return font8x8_basic['?'];
 }
 static int dbg_hide;
-static uint64_t dbg_show_until;
 static int pause_req, game_paused;
 static int opt_inflives, opt_iframes, opt_invuln;   /* cheats, all off by default */
 static int comic_sx = -1000, comic_sy;
@@ -443,16 +442,6 @@ static void key_event(int code, int down)
     int a = -1;
     code &= 0x7f;
     if (down) lastkey = (uint8_t)code;
-    if (down && code >= 0x02 && code <= 0x05 && opt_parallax) {   /* keys 1-4: layer check */
-        dbg_hide ^= 1 << (code - 0x02);
-        dbg_show_until = plat_time_us() + 3000000;
-        frame_dirty = 1;
-    }
-    if (down && code == 0x0b && opt_parallax) {                    /* key 0: all layers on */
-        dbg_hide = 0;
-        dbg_show_until = plat_time_us() + 3000000;
-        frame_dirty = 1;
-    }
     if (down && code == 0x19) {                                     /* P: pause */
         int k2, bound = 0;
         for (k2 = 0; k2 < 6; k2++) if (keymap[k2] == 0x19) bound = 1;
@@ -723,33 +712,6 @@ static void present(void)
                 if (!m[r + 2][c + 2] && (m[r + 2][c + 1] || m[r + 2][c + 3] || m[r + 1][c + 2] || m[r + 3][c + 2]))
                     idxbuf[Y * 320 + X] = (uint8_t)((plat_time_us() / 150000) & 1 ? 12 : 14);   /* red / yellow */
             }
-    }
-    if (parallax_shown && (dbg_hide || plat_time_us() < dbg_show_until)) {
-        /* layer check: which layers are shown (number) or hidden (-) */
-        static const signed char nm[8][4] = {
-            { T_L_FRONT, T_L_MOUNTAINS, T_L_CLOUDS, -1 }, { T_L_FRONT, -1, T_L_STARS, -1 }, { T_L_FRONT, -1, T_L_PLANETS, T_L_STARS },
-            { T_L_FRONT, -1, T_L_PLANETS, T_L_STARS }, { -1, -1, -1, -1 }, { T_L_FRONT, T_L_WINDOW, -1, -1 }, { T_L_FRONT, -1, -1, T_L_STARS } };
-        char line[5][48];
-        int k, x, y, b, row;
-        for (k = 0; k < 4; k++) {
-            const char *n = V_LEVEL < 7 && nm[V_LEVEL][k] >= 0 ? tr_tab[opt_lang][nm[V_LEVEL][k]] : "";
-            if (!*n) { line[k][0] = 0; continue; }
-            snprintf(line[k], sizeof line[k], "%c %s", SHOW(k + 1) ? '1' + k : '-', n);
-        }
-        snprintf(line[4], sizeof line[4], "%s %d", tr_tab[opt_lang][T_LV0 + (V_LEVEL & 7)], V_STAGE + 1);
-        for (k = 0, row = 0; k < 5; k++) {
-            const char *t = line[(k + 4) % 5];
-            if (!*t) continue;
-            for (y = 0; y < 9; y++) for (x = 0; x < 8 * u8len(t) + 2; x++) idxbuf[(9 + row * 9 + y) * 320 + 9 + x] = 0;
-            for (x = 0; *t; x++) {
-                const char *g = glyph(u8next(&t));
-                for (y = 0; y < 8; y++)
-                    for (b = 0; b < 8; b++)
-                        if (g[y] & (1 << b))
-                            idxbuf[(10 + row * 9 + y) * 320 + 10 + x * 8 + b] = (uint8_t)(k == 0 ? 14 : SHOW(k) ? 15 : 8);
-            }
-            row++;
-        }
     }
     if (game_paused) {   /* "PAUSE" in the top frame border, the playfield stays visible */
         const char *t = T(PAUSED);
@@ -1702,7 +1664,7 @@ static void compute_sky(void)
 
 
 /* the backdrop behind the sky, drawn from scratch; cpx = camera in pixels */
-/* layer check: keys 1-4 hide a layer (1 front, 2 hills, 3 clouds/planets, 4 small stars) */
+/* (layer switches: all layers are always shown) */
 
 static int backdrop(int cpx, int c, int r)
 {

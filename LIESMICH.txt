@@ -180,17 +180,6 @@ Im Menü unter "Cheats" (alles ist im Standard aus):
                   einen Abgrund kosten aber weiterhin ein Leben).
 
 
-Ebenen prüfen: Ist Parallax an, blenden die Tasten 1-4 einzelne Ebenen aus
-und wieder ein (oben links stehen Level und Abschnitt, z. B. "See 2", und welche
-Ebenen gerade sichtbar sind):
-  1 Vorne     alles, was mit der Spielwelt scrollt (Figuren bleiben sichtbar)
-  2 Berge     See: Berge, Bäume, Inseln, Wasser; Hütte: Fensterbild
-  3 Wolken / Planeten / Sterne (Wald)
-  4 Sterne    die kleinen Sterne (Weltraum, Mondstation)
-Taste 0 blendet alle Ebenen wieder ein.
-So lässt sich leicht sagen, auf welcher Ebene ein Bildteil liegt.
-
-
 GLATTES SCROLLEN
 ----------------
 Das Original bewegt Bild und Figuren in 8-Pixel-Schritten, etwa 9-mal pro
