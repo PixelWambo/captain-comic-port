@@ -1,6 +1,6 @@
 The Adventures of Captain Comic - native Windows port
 ====================================================
-Version 1.1 - Port by PixelWambo, made with Claude
+Version 1.2 - Port by PixelWambo, made with Claude
 
 This is a reimplementation of the Captain Comic game engine (Revision 5, 1991,
 Michael A. Denio) in C. It runs directly on Windows 10/11 (64-bit), without
@@ -21,6 +21,10 @@ signed: "More info" -> "Run anyway".
 
 You can also pass the data folder as a parameter:
    CaptainComic.exe "C:\Games\Comic"
+
+Checking smoothness: start with  CaptainComic.exe -fps  and the window title
+shows the frame rate, the longest frame of the last second, the display's
+refresh rate and how the game syncs to it (vblank, DWM or timer).
 
 
 CONTROLS (original keys + extra keys)
@@ -184,6 +188,9 @@ The original moves the picture and the characters in 8-pixel steps, about
 for every screen refresh, so the background, Comic and the enemies glide
 smoothly. The game logic stays unchanged. In return, the picture shows the
 game about 1/10 second late. If you notice it, switch it off in the menu.
+Every frame is synchronised to the monitor's refresh (vblank). If it still
+stutters, try the window instead of fullscreen, switch off the CRT filter, or
+turn off G-Sync/FreeSync for the game.
 
 
 DIFFERENCES TO THE DOS VERSION

@@ -3,7 +3,7 @@
 A native Windows 10/11 port of **The Adventures of Captain Comic** (1988, Michael A. Denio),
 reimplemented in C from the original shareware release (Revision 5).
 
-**Port by PixelWambo – made with Claude. Version 1.1**
+**Port by PixelWambo – made with Claude. Version 1.2**
 
 ## Features
 - Faithful game logic (verified step by step against the original DOS executable)

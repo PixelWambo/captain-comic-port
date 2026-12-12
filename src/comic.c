@@ -3074,7 +3074,7 @@ static void vtext(uint16_t base, int x, int y, const char *s, int c)
 
 
 
-#define PORT_VERSION "1.1"
+#define PORT_VERSION "1.2"
 enum { M_VOLUME, M_FULL, M_CRT, M_LANG, M_MODFEAT, M_CHEATS, M_SAVE, M_LOAD, M_KEYS, M_RESTART, M_TITLE, M_INFO, M_QUIT, M_COUNT };
 static int menu_ingame;   /* 0 = opened on a title screen */
 

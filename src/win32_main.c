@@ -38,6 +38,9 @@ static int              g_fullscreen;
 static WINDOWPLACEMENT  g_wp;
 static unsigned char    g_down[128];
 static char             g_gamedir[MAX_PATH];
+static int              g_showfps;
+static int              g_kok;              /* vblank event usable */
+static uint64_t         g_refresh_us = 16667;
 
 /* ---------------- platform interface ---------------- */
 uint64_t plat_time_us(void)
@@ -227,18 +230,95 @@ void plat_present(const uint32_t *rgb)
     if (IsIconic(g_hwnd)) return;
     dc = GetDC(g_hwnd);        /* draw right away, so frames line up with the refresh */
     if (dc) { paint_dc(dc); ReleaseDC(g_hwnd, dc); }
+    if (g_showfps) {
+        static uint64_t t_last, t_sec, worst; static int n;
+        uint64_t t = plat_time_us();
+        if (t_last && t - t_last > worst) worst = t - t_last;
+        t_last = t; n++;
+        if (t - t_sec >= 1000000) {
+            char title[96];
+            snprintf(title, sizeof title, "Captain Comic - %d fps, longest frame %.1f ms, display %.0f Hz%s",
+                     n, worst / 1000.0, 1000000.0 / (double)g_refresh_us, g_kok ? " (vblank)" : g_dwmflush ? " (DWM)" : "");
+            SetWindowTextA(g_hwnd, title);
+            t_sec = t; n = 0; worst = 0;
+        }
+    }
 }
 
 void plat_set_volume(int vol) { synth_set_volume((vol < 0 ? 0 : (vol > 10 ? 10 : vol)) / 10.0); }
 
+/* Waiting for the display's refresh (vblank), so every frame is shown for exactly
+ * one refresh. Best: the driver's vblank event of the monitor the window is on
+ * (D3DKMT, Windows 8+). Then DWM's frame timing. Last resort: sleep for one
+ * refresh period of the monitor. */
+typedef struct { HDC hDc; UINT hAdapter; LUID AdapterLuid; UINT VidPnSourceId; } KMT_OPEN;
+typedef struct { UINT hAdapter; UINT hDevice; UINT VidPnSourceId; } KMT_WAITVB;
+typedef struct { UINT hAdapter; } KMT_CLOSE;
+typedef LONG (APIENTRY *KmtOpenFn)(KMT_OPEN *);
+typedef LONG (APIENTRY *KmtWaitFn)(const KMT_WAITVB *);
+typedef LONG (APIENTRY *KmtCloseFn)(const KMT_CLOSE *);
+static KmtOpenFn  g_kopen;
+static KmtWaitFn  g_kwait;
+static KmtCloseFn g_kclose;
+static HMONITOR   g_kmon;
+static KMT_WAITVB g_kvb;
+static int        g_kfails;
+
+static void vblank_open(void)
+{
+    HMONITOR mon = MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFOEXA mi;
+    DEVMODEA dm;
+    if (mon == g_kmon) return;
+    if (g_kok && g_kclose) { KMT_CLOSE c; c.hAdapter = g_kvb.hAdapter; g_kclose(&c); }
+    g_kok = 0; g_kmon = mon;
+    memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
+    if (!GetMonitorInfoA(mon, (MONITORINFO *)&mi)) return;
+    memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
+    if (EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30 && dm.dmDisplayFrequency <= 500)
+        g_refresh_us = 1000000 / dm.dmDisplayFrequency;
+    if (g_kopen && g_kwait && g_kfails < 3) {
+        HDC dc = CreateDCA(NULL, mi.szDevice, NULL, NULL);
+        if (dc) {
+            KMT_OPEN o;
+            memset(&o, 0, sizeof o); o.hDc = dc;
+            if (g_kopen(&o) == 0) {
+                g_kvb.hAdapter = o.hAdapter; g_kvb.hDevice = 0; g_kvb.VidPnSourceId = o.VidPnSourceId;
+                g_kok = 1;
+            }
+            DeleteDC(dc);
+        }
+    }
+}
+
 void plat_wait_vblank(void)
 {
-    uint64_t t0 = plat_time_us();
-    if (!IsIconic(g_hwnd) && g_dwmflush && SUCCEEDED(g_dwmflush()) && plat_time_us() - t0 > 2000) return;
-    /* no compositor timing available: approximate 60 Hz */
-    {
-        uint64_t el = plat_time_us() - t0;
-        if (el < 16000) Sleep((DWORD)((16000 - el) / 1000));
+    uint64_t t0 = plat_time_us(), el;
+    if (IsIconic(g_hwnd)) { Sleep(16); return; }
+    if (!g_kopen) {
+        HMODULE gdi = GetModuleHandleA("gdi32.dll");
+        if (gdi) {
+            g_kopen = (KmtOpenFn)(void *)GetProcAddress(gdi, "D3DKMTOpenAdapterFromHdc");
+            g_kwait = (KmtWaitFn)(void *)GetProcAddress(gdi, "D3DKMTWaitForVerticalBlankEvent");
+            g_kclose = (KmtCloseFn)(void *)GetProcAddress(gdi, "D3DKMTCloseAdapter");
+        }
+        if (!g_kopen) g_kopen = (KmtOpenFn)(void *)1;     /* (looked, not there) */
+    }
+    if (g_kopen != (KmtOpenFn)(void *)1) vblank_open();
+    if (g_kok) {
+        if (g_kwait(&g_kvb) == 0) {
+            el = plat_time_us() - t0;
+            if (el > 500) { g_kfails = 0; return; }       /* a real wait */
+        }
+        if (++g_kfails >= 30) { g_kok = 0; g_kfails = 3; }   /* not usable here: use DWM */
+    }
+    if (g_dwmflush && SUCCEEDED(g_dwmflush()) && plat_time_us() - t0 > 2000) return;
+    /* no display timing available: wait one refresh period of the monitor */
+    el = plat_time_us() - t0;
+    if (el < g_refresh_us) {
+        uint64_t end = t0 + g_refresh_us;
+        if (g_refresh_us - el > 2000) Sleep((DWORD)((g_refresh_us - el - 1500) / 1000));
+        while (plat_time_us() < end) Sleep(0);
     }
 }
 
@@ -476,6 +556,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     InitializeCriticalSection(&g_lock);
     timeBeginPeriod(1);
 
+    /* -fps: frame rate and the longest frame in the window title (for checking smoothness) */
+    while (cmd && *cmd == ' ') cmd++;
+    if (cmd && strncmp(cmd, "-fps", 4) == 0 && (cmd[4] == 0 || cmd[4] == ' ')) { g_showfps = 1; cmd += 4; while (*cmd == ' ') cmd++; }
     /* game data folder: command line argument, else the folder of this .exe */
     if (cmd && *cmd) {
         lstrcpynA(g_gamedir, cmd, MAX_PATH);
