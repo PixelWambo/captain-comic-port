@@ -66,8 +66,9 @@ MENÜ (Esc)
 ----------
 Beim allerersten Start fragt das Programm nach der Sprache (Englisch,
 Deutsch, Italienisch, Spanisch, Portugiesisch, Russisch, Polnisch) und nach
-dem Spielmodus: "Moderner Modus" (moderner Sound, glattes Scrollen,
-Parallax, moderner Sprung an) oder "Klassik-Modus" (alles wie im Original).
+dem Spielmodus: "Moderner Modus" (flüssiges Scrolling, neue Sprungphysik
+und mehr) oder "Klassik-Modus" (das klassische Erlebnis, alles wie im
+Original).
 Beides lässt sich später im Menü ändern.
 
 Das Menü öffnet sich im Spiel und auch schon auf Titel-, Story- und
@@ -86,14 +87,14 @@ unten sind die der deutschen Sprache.
   Vollbild        an/aus (auch F11 oder Alt+Enter)
   CRT-Filter      Röhrenmonitor-Look: Scanlines, leichte Unschärfe,
                   RGB-Maske, abgedunkelte Ränder
-  Sprache         Enter öffnet die Liste aller Sprachen, links/rechts
+  Menüsprache     Enter öffnet die Liste aller Sprachen, links/rechts
                   schaltet direkt um
   Moderne Features  Untermenü:
     Moderner Sound  an/aus (siehe unten), Standard: an
     Weich scrollen  glattes Scrollen an/aus (siehe unten), Standard: an
     Parallax        an/aus (siehe unten), Standard: an
     Moderner Sprung an/aus (siehe unten), Standard: an
-    Cheats          Endlose Leben und Schutzzeit (siehe unten)
+  Cheats          Endlose Leben, Schutzzeit, Unverwundbarkeit (siehe unten)
   Speichern       speichert den kompletten Spielstand in Platz 1-5
   Laden           lädt einen Spielstand (auch in ein anderes Level)
   Tasten          Belegung für Tastatur oder Gamepad ändern (oben "Gerät"
@@ -170,11 +171,13 @@ Innenlevel bleiben wie sie sind.
 
 
 CHEATS
-Im Menü unter "Moderne Features" > "Cheats" (beides ist im Standard aus):
+Im Menü unter "Cheats" (alles ist im Standard aus):
   Endlose Leben   Es geht kein Leben verloren, das Spiel ist nie vorbei.
   Schutzzeit      Nach einem Treffer ist Comic etwa 2 Sekunden lang
                   unverwundbar; Gegner fliegen in dieser Zeit durch ihn
                   hindurch. Ein Umriss um Comic blinkt dabei rot/gelb.
+  Unverwundbarkeit  Gegner können Comic gar nicht verletzen (Stürze in
+                  einen Abgrund kosten aber weiterhin ein Leben).
 
 
 Ebenen prüfen: Ist Parallax an, blenden die Tasten 1-4 einzelne Ebenen aus

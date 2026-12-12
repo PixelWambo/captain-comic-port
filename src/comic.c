@@ -394,6 +394,10 @@ static void refresh_actions(void)
 
 static int opt_lang = LANG_EN, lang_chosen;   /* menu language; chosen once at the first start */
 #define T(x) (tr_tab[opt_lang][T_##x])
+#define MBX 16                       /* menu box: left edge, width, centre, right text edge */
+#define MBW 248
+#define MCX (MBX + MBW / 2)
+#define MRX (MBX + MBW - 8)
 
 /* texts are UTF-8: next code point */
 static unsigned u8next(const char **sp)
@@ -427,7 +431,7 @@ static const char *glyph(unsigned cp)
 static int dbg_hide;
 static uint64_t dbg_show_until;
 static int pause_req, game_paused;
-static int opt_inflives, opt_iframes;   /* accessibility, both off by default */
+static int opt_inflives, opt_iframes, opt_invuln;   /* cheats, all off by default */
 static int comic_sx = -1000, comic_sy;
 static SprOp comic_op;  /* where Comic was put in the last composed frame */
 static int iframe_ticks;               /* game steps of protection left after a hit */   /* P: pause without covering the game */
@@ -1780,7 +1784,7 @@ static int apply_parallax(void)
                 uint8_t *o = idxbuf + (8 + r) * 320 + 8;
                 for (c = (x0 > cpx ? x0 - cpx : 0); c < 192 && cpx + c < x0 + w; c++) {
                     int mx = cpx + c, t;
-                    if (page_menu[pi] && r >= 2 && r < 158 && c >= 8 && c < 184) continue;
+                    if (page_menu[pi] && r >= 2 && r < 158 && c >= MBX - 8) continue;
                     if (o[c] != map_px(mx, r)) continue;          /* a sprite on it */
                     if (!SHOW(1) && !SHOW(2)) { o[c] = 0; continue; }
                     if (!SHOW(2)) { o[c] = 0; continue; }
@@ -1813,7 +1817,7 @@ static int apply_parallax(void)
         for (c = 0; c < 192; c++) {
             int mx = cpx + c;
             if (mx >= 2048) continue;
-            if (page_menu[pi] && r >= 2 && r < 158 && c >= 8 && c < 184) continue;   /* menu box */
+            if (page_menu[pi] && r >= 2 && r < 158 && c >= MBX - 8) continue;   /* menu box */
             if ((sky[r][mx] && o[c] == sky_color) || (fgstar[r][mx] && o[c] == fgstar[r][mx] - 1) ||
                 (farmask[r][mx] && o[c] == map_px(mx, r)) ||    /* unchanged far scenery (no sprite on it) */
                 (!SHOW(1) && o[c] == map_px(mx, r)) ||           /* layer check: front hidden */
@@ -2371,7 +2375,7 @@ static int enemy_post(uint16_t si)
     if (bh >= 0x1e) { enemy_despawn(si); return 0; }
     if (bh < 2 && al >= V_Y) {
         bl = (uint8_t)(al - V_Y);
-        if (bl < 4 && !(opt_iframes && iframe_ticks > 0)) {   /* protected: passes through */
+        if (bl < 4 && !(opt_iframes && iframe_ticks > 0) && !opt_invuln) {   /* protected: passes through */
             DS[(uint16_t)(si + 9)] = 8;
             if (opt_iframes) iframe_ticks = 18;   /* about 2 s after this hit */
             if (V_HP == 0 && V_DYING == 0) {
@@ -2975,6 +2979,7 @@ static void cfg_load(void)
         if (sscanf(line, "inflives=%d", &v) == 1) opt_inflives = v != 0;
         if (sscanf(line, "lang=%d", &v) == 1 && v >= 0 && v < LANG_N) { opt_lang = v; lang_chosen = 1; }
         if (sscanf(line, "iframes=%d", &v) == 1) opt_iframes = v != 0;
+        if (sscanf(line, "invuln=%d", &v) == 1) opt_invuln = v != 0;
         if (sscanf(line, "modernsound=%d", &v) == 1) opt_modsnd = v != 0;
         if (sscanf(line, "fullscreen=%d", &v) == 1) opt_full = v != 0;
         {
@@ -2999,7 +3004,7 @@ static void cfg_save(void)
     fprintf(f, "volume=%d\nsmooth=%d\nmodernjump=%d\nmodernsound=%d\nparallax=%d\ncrt=%d\nfullscreen=%d\nkeys=%02x,%02x,%02x,%02x,%02x,%02x\n", opt_volume, opt_smooth, opt_modern, opt_modsnd, opt_parallax, opt_crt, opt_full,
             keymap[0], keymap[1], keymap[2], keymap[3], keymap[4], keymap[5]);
     fprintf(f, "pad=%x,%x,%x,%x,%x,%x\n", padmap[0], padmap[1], padmap[2], padmap[3], padmap[4], padmap[5]);
-    fprintf(f, "inflives=%d\niframes=%d\n", opt_inflives, opt_iframes);
+    fprintf(f, "inflives=%d\niframes=%d\ninvuln=%d\n", opt_inflives, opt_iframes, opt_invuln);
     if (lang_chosen) fprintf(f, "lang=%d\n", opt_lang);
     fclose(f);
 }
@@ -3108,12 +3113,12 @@ static void vtext(uint16_t base, int x, int y, const char *s, int c)
 
 
 #define PORT_VERSION "1.0"
-enum { M_VOLUME, M_FULL, M_CRT, M_LANG, M_MODFEAT, M_SAVE, M_LOAD, M_KEYS, M_RESTART, M_TITLE, M_INFO, M_QUIT, M_COUNT };
+enum { M_VOLUME, M_FULL, M_CRT, M_LANG, M_MODFEAT, M_CHEATS, M_SAVE, M_LOAD, M_KEYS, M_RESTART, M_TITLE, M_INFO, M_QUIT, M_COUNT };
 static int menu_ingame;   /* 0 = opened on a title screen */
 
 static void menu_draw(int sel, int slot, const char *msg)
 {
-    const char *const items[M_COUNT] = { T(M_VOLUME), T(M_FULL), T(M_CRT), T(M_LANG), T(M_MODFEAT),
+    const char *const items[M_COUNT] = { T(M_VOLUME), T(M_FULL), T(M_CRT), T(M_LANG), T(M_MODFEAT), T(MF_CHEATS),
         T(M_SAVE), T(M_LOAD), T(M_KEYS), T(M_RESTART), T(M_TITLE), T(M_INFO), T(M_QUIT) };
     uint16_t pg = vstart;
     char buf[64];
@@ -3121,9 +3126,9 @@ static void menu_draw(int sel, int slot, const char *msg)
     dl_invalidate_page(pg);
     shown.valid = 0;
     if (page_index(pg) >= 0) page_menu[page_index(pg)] = 1;
-    vfill(pg, 16, 10, 176, 156, 7);
-    vfill(pg, 17, 11, 174, 154, 0);
-    vtext(pg, 104 - u8len(menu_ingame ? T(PAUSE) : T(MENU)) * 4, 13, menu_ingame ? T(PAUSE) : T(MENU), 14);
+    vfill(pg, MBX, 10, MBW, 156, 7);
+    vfill(pg, MBX + 1, 11, MBW - 2, 154, 0);
+    vtext(pg, MCX - u8len(menu_ingame ? T(PAUSE) : T(MENU)) * 4, 13, menu_ingame ? T(PAUSE) : T(MENU), 14);
     for (i = 0; i < M_COUNT; i++) {
         int col = i == sel ? 15 : 7, on = -1;
         if (!menu_ingame && (i == M_SAVE || i == M_TITLE)) col = 8;
@@ -3132,32 +3137,32 @@ static void menu_draw(int sel, int slot, const char *msg)
         vtext(pg, 32, y, items[i], col);
         if (i == M_VOLUME) {
             int k;
-            for (k = 0; k < 10; k++) vfill(pg, 120 + k * 7, y, 5, 8, k < opt_volume ? 10 : 8);
+            for (k = 0; k < 10; k++) vfill(pg, MRX - 70 + k * 7, y, 5, 8, k < opt_volume ? 10 : 8);
         }
         if (i == M_FULL) on = plat_get_fullscreen();
         if (i == M_CRT) on = opt_crt;
-        if (on >= 0) vtext(pg, 184 - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
-        if (i == M_LANG) vtext(pg, 184 - u8len(T(LANGNAME)) * 8, y, T(LANGNAME), col);
+        if (on >= 0) vtext(pg, MRX - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
+        if (i == M_LANG) vtext(pg, MRX - u8len(T(LANGNAME)) * 8, y, T(LANGNAME), col);
         if (i == M_SAVE || i == M_LOAD) {
             snprintf(buf, sizeof buf, "< %d >", slot);
-            vtext(pg, 144, y, buf, col);
+            vtext(pg, MRX - 40, y, buf, col);
         }
     }
     if (msg && *msg) {
-        vtext(pg, 104 - u8len(msg) * 4, 147, msg, 14);
+        vtext(pg, MCX - u8len(msg) * 4, 147, msg, 14);
     } else if (sel == M_SAVE || sel == M_LOAD) {
         time_t t; int lv, st;
         if (slot_info(slot, &t, &lv, &st)) {
             struct tm *tm = localtime(&t);
             snprintf(buf, sizeof buf, "%s %d", tr_tab[opt_lang][T_LV0 + (lv & 7)], st + 1);
-            vtext(pg, 104 - u8len(buf) * 4, 143, buf, 11);
+            vtext(pg, MCX - u8len(buf) * 4, 143, buf, 11);
             if (tm) {
                 strftime(buf, sizeof buf, "%d.%m.%y %H:%M", tm);
-                vtext(pg, 104 - u8len(buf) * 4, 153, buf, 11);
+                vtext(pg, MCX - u8len(buf) * 4, 153, buf, 11);
             }
-        } else vtext(pg, 104 - u8len(T(EMPTY)) * 4, 147, T(EMPTY), 8);
+        } else vtext(pg, MCX - u8len(T(EMPTY)) * 4, 147, T(EMPTY), 8);
     } else {
-        vtext(pg, 104 - u8len(T(ESC_RESUME)) * 4, 147, T(ESC_RESUME), 8);
+        vtext(pg, MCX - u8len(T(ESC_RESUME)) * 4, 147, T(ESC_RESUME), 8);
     }
     frame_dirty = 1;
     present();
@@ -3214,9 +3219,9 @@ static void keys_draw(int sel, int pad, int capturing, const char *msg)
     int i;
     dl_invalidate_page(pg);
     shown.valid = 0;
-    vfill(pg, 16, 12, 176, 150, 7);
-    vfill(pg, 17, 13, 174, 148, 0);
-    vtext(pg, 104 - u8len(T(K_TITLE)) * 4, 18, T(K_TITLE), 14);
+    vfill(pg, MBX, 12, MBW, 150, 7);
+    vfill(pg, MBX + 1, 13, MBW - 2, 148, 0);
+    vtext(pg, MCX - u8len(T(K_TITLE)) * 4, 18, T(K_TITLE), 14);
     for (i = 0; i < 9; i++) {
         int y = 32 + i * 11, col = i == sel ? 15 : 7;
         if (i == sel) vtext(pg, 22, y, ">", 14);
@@ -3224,19 +3229,19 @@ static void keys_draw(int sel, int pad, int capturing, const char *msg)
         if (i == 0) {
             char dv[40];
             snprintf(dv, sizeof dv, "<%s>", pad ? T(K_GAMEPAD) : T(K_KEYBOARD));
-            vtext(pg, 188 - u8len(dv) * 8, y, dv, i == sel ? 11 : 3);
+            vtext(pg, MRX + 4 - u8len(dv) * 8, y, dv, i == sel ? 11 : 3);
         }
         if (i >= 1 && i <= 6) {
             int a = key_order[i - 1];
             const char *nm = (capturing && i == sel) ? "..." : (pad ? pad_name(padmap[a]) : key_name(keymap[a]));
-            vtext(pg, 120, y, nm, (capturing && i == sel) ? 14 : (i == sel ? 11 : 3));
+            vtext(pg, MRX - 64, y, nm, (capturing && i == sel) ? 14 : (i == sel ? 11 : 3));
         }
     }
     if (capturing) {
         const char *t = pad ? T(K_PRESSBTN) : T(K_PRESSKEY);
-        vtext(pg, 104 - u8len(t) * 4, 141, t, 14);
-    } else if (msg && *msg) vtext(pg, 104 - u8len(msg) * 4, 141, msg, 14);
-    else vtext(pg, 104 - u8len(T(K_CHANGE)) * 4, 141, T(K_CHANGE), 8);
+        vtext(pg, MCX - u8len(t) * 4, 141, t, 14);
+    } else if (msg && *msg) vtext(pg, MCX - u8len(msg) * 4, 141, msg, 14);
+    else vtext(pg, MCX - u8len(T(K_CHANGE)) * 4, 141, T(K_CHANGE), 8);
     frame_dirty = 1;
     present();
 }
@@ -3244,32 +3249,29 @@ static void keys_draw(int sel, int pad, int capturing, const char *msg)
 /* ---- accessibility ---- */
 static void access_draw(int sel)
 {
-    const char *const it[3] = { T(CH_LIVES), T(CH_IFRAMES), T(BACK) };   /* (cheats) */
+    const char *const it[4] = { T(CH_LIVES), T(CH_IFRAMES), T(CH_INVULN), T(BACK) };
+    const int hl[3][3] = { { T_CH_A1, T_CH_A2, -1 }, { T_CH_B1, T_CH_B2, T_CH_B3 }, { T_CH_C1, T_CH_C2, -1 } };
     uint16_t pg = vstart;
     int i;
     dl_invalidate_page(pg);
     shown.valid = 0;
     if (page_index(pg) >= 0) page_menu[page_index(pg)] = 1;
-    vfill(pg, 16, 10, 176, 156, 7);
-    vfill(pg, 17, 11, 174, 154, 0);
-    vtext(pg, 104 - u8len(T(CH_TITLE)) * 4, 13, T(CH_TITLE), 14);
-    for (i = 0; i < 3; i++) {
-        int y = 31 + i * 10, col = i == sel ? 15 : 7;
+    vfill(pg, MBX, 10, MBW, 156, 7);
+    vfill(pg, MBX + 1, 11, MBW - 2, 154, 0);
+    vtext(pg, MCX - u8len(T(CH_TITLE)) * 4, 13, T(CH_TITLE), 14);
+    for (i = 0; i < 4; i++) {
+        int y = 31 + i * 12, col = i == sel ? 15 : 7;
         if (i == sel) vtext(pg, 22, y, ">", 14);
         vtext(pg, 32, y, it[i], col);
-        if (i < 2) {
-            const char *v = (i == 0 ? opt_inflives : opt_iframes) ? T(ON) : T(OFF);
-            vtext(pg, 184 - u8len(v) * 8, y, v, col);
+        if (i < 3) {
+            int on = i == 0 ? opt_inflives : i == 1 ? opt_iframes : opt_invuln;
+            vtext(pg, MRX - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
         }
     }
-    vtext(pg, 24, 74, T(CH_H1), 11);
-    vtext(pg, 24, 83, T(CH_H2), 7);
-    vtext(pg, 24, 92, T(CH_H3), 7);
-    vtext(pg, 24, 107, T(CH_H4), 11);
-    vtext(pg, 24, 116, T(CH_H5), 7);
-    vtext(pg, 24, 125, T(CH_H6), 7);
-    vtext(pg, 24, 134, T(CH_H7), 7);
-    vtext(pg, 104 - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
+    if (sel < 3)
+        for (i = 0; i < 3; i++)
+            if (hl[sel][i] >= 0) vtext(pg, 24, 92 + i * 10, tr_tab[opt_lang][hl[sel][i]], 7);
+    vtext(pg, MCX - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
 }
 
 static void access_menu(void)
@@ -3282,11 +3284,12 @@ static void access_menu(void)
         if (!bios_trykey(&scan, &ascii)) continue;
         redraw = 1;
         if (scan == 0x01) break;
-        if (scan == 0x48) sel = (sel + 2) % 3;
-        else if (scan == 0x50) sel = (sel + 1) % 3;
+        if (scan == 0x48) sel = (sel + 3) % 4;
+        else if (scan == 0x50) sel = (sel + 1) % 4;
         else if (scan == 0x4b || scan == 0x4d || scan == 0x1c || scan == 0x39) {
             if (sel == 0) opt_inflives = !opt_inflives;
             else if (sel == 1) { opt_iframes = !opt_iframes; iframe_ticks = 0; }
+            else if (sel == 2) opt_invuln = !opt_invuln;
             else if (scan == 0x1c || scan == 0x39) break;
         }
     }
@@ -3302,16 +3305,16 @@ static void info_screen(void)
     dl_invalidate_page(pg);
     shown.valid = 0;
     if (page_index(pg) >= 0) page_menu[page_index(pg)] = 1;
-    vfill(pg, 16, 10, 176, 156, 7);
-    vfill(pg, 17, 11, 174, 154, 0);
-    vtext(pg, 104 - u8len(T(M_INFO)) * 4, 13, T(M_INFO), 14);
-    vtext(pg, 104 - 13 * 4, 36, "Captain Comic", 15);
-    vtext(pg, 104 - 21 * 4, 48, "1988 by Michael Denio", 7);
-    vtext(pg, 104 - 18 * 4, 76, "Port by PixelWambo", 15);
-    vtext(pg, 104 - 16 * 4, 88, "made with Claude", 7);
+    vfill(pg, MBX, 10, MBW, 156, 7);
+    vfill(pg, MBX + 1, 11, MBW - 2, 154, 0);
+    vtext(pg, MCX - u8len(T(M_INFO)) * 4, 13, T(M_INFO), 14);
+    vtext(pg, MCX - 13 * 4, 36, "Captain Comic", 15);
+    vtext(pg, MCX - 21 * 4, 48, "1988 by Michael Denio", 7);
+    vtext(pg, MCX - 18 * 4, 76, "Port by PixelWambo", 15);
+    vtext(pg, MCX - 16 * 4, 88, "made with Claude", 7);
     snprintf(v, sizeof v, "%s %s", T(VERSION), PORT_VERSION);
-    vtext(pg, 104 - u8len(v) * 4, 116, v, 11);
-    vtext(pg, 104 - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
+    vtext(pg, MCX - u8len(v) * 4, 116, v, 11);
+    vtext(pg, MCX - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
     bios_flush();
     for (;;) {
         idle();
@@ -3333,16 +3336,16 @@ static void lang_menu(void)
             dl_invalidate_page(pg);
             shown.valid = 0;
             if (page_index(pg) >= 0) page_menu[page_index(pg)] = 1;
-            vfill(pg, 16, 10, 176, 156, 7);
-            vfill(pg, 17, 11, 174, 154, 0);
-            vtext(pg, 104 - u8len(h) * 4, 13, h, 14);
+            vfill(pg, MBX, 10, MBW, 156, 7);
+            vfill(pg, MBX + 1, 11, MBW - 2, 154, 0);
+            vtext(pg, MCX - u8len(h) * 4, 13, h, 14);
             for (i = 0; i < LANG_N; i++) {
                 const char *n = tr_tab[i][T_LANGNAME];
                 int y = 33 + i * 14;
-                if (i == sel) vtext(pg, 104 - u8len(n) * 4 - 16, y, ">", 14);
-                vtext(pg, 104 - u8len(n) * 4, y, n, i == sel ? 15 : (i == opt_lang ? 11 : 7));
+                if (i == sel) vtext(pg, MCX - u8len(n) * 4 - 16, y, ">", 14);
+                vtext(pg, MCX - u8len(n) * 4, y, n, i == sel ? 15 : (i == opt_lang ? 11 : 7));
             }
-            vtext(pg, 104 - u8len(tr_tab[sel][T_ESC_BACK]) * 4, 147, tr_tab[sel][T_ESC_BACK], 8);
+            vtext(pg, MCX - u8len(tr_tab[sel][T_ESC_BACK]) * 4, 147, tr_tab[sel][T_ESC_BACK], 8);
             redraw = 0;
         }
         idle();
@@ -3359,16 +3362,16 @@ static void lang_menu(void)
 /* ---- modern features ---- */
 static void modern_draw(int sel)
 {
-    const char *const it[6] = { T(MF_SOUND), T(MF_SMOOTH), T(MF_PARALLAX), T(MF_JUMP), T(MF_CHEATS), T(BACK) };
+    const char *const it[5] = { T(MF_SOUND), T(MF_SMOOTH), T(MF_PARALLAX), T(MF_JUMP), T(BACK) };
     uint16_t pg = vstart;
     int i;
     dl_invalidate_page(pg);
     shown.valid = 0;
     if (page_index(pg) >= 0) page_menu[page_index(pg)] = 1;
-    vfill(pg, 16, 10, 176, 156, 7);
-    vfill(pg, 17, 11, 174, 154, 0);
-    vtext(pg, 104 - u8len(T(MF_TITLE)) * 4, 13, T(MF_TITLE), 14);
-    for (i = 0; i < 6; i++) {
+    vfill(pg, MBX, 10, MBW, 156, 7);
+    vfill(pg, MBX + 1, 11, MBW - 2, 154, 0);
+    vtext(pg, MCX - u8len(T(MF_TITLE)) * 4, 13, T(MF_TITLE), 14);
+    for (i = 0; i < 5; i++) {
         int y = 31 + i * 12, col = i == sel ? 15 : 7, on = -1;
         if (i == sel) vtext(pg, 22, y, ">", 14);
         vtext(pg, 32, y, it[i], col);
@@ -3376,9 +3379,9 @@ static void modern_draw(int sel)
         if (i == 1) on = opt_smooth;
         if (i == 2) on = opt_parallax;
         if (i == 3) on = opt_modern;
-        if (on >= 0) vtext(pg, 184 - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
+        if (on >= 0) vtext(pg, MRX - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
     }
-    vtext(pg, 104 - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
+    vtext(pg, MCX - u8len(T(ESC_BACK)) * 4, 147, T(ESC_BACK), 8);
 }
 
 static void modern_menu(int ingame)
@@ -3391,8 +3394,8 @@ static void modern_menu(int ingame)
         if (!bios_trykey(&scan, &ascii)) continue;
         redraw = 1;
         if (scan == 0x01) break;
-        if (scan == 0x48) sel = (sel + 5) % 6;
-        else if (scan == 0x50) sel = (sel + 1) % 6;
+        if (scan == 0x48) sel = (sel + 4) % 5;
+        else if (scan == 0x50) sel = (sel + 1) % 5;
         else if (scan == 0x4b || scan == 0x4d || scan == 0x1c || scan == 0x39) {
             int enter = scan == 0x1c || scan == 0x39;
             switch (sel) {
@@ -3403,7 +3406,6 @@ static void modern_menu(int ingame)
             case 1: opt_smooth = !opt_smooth; break;
             case 2: opt_parallax = !opt_parallax; break;
             case 3: opt_modern = !opt_modern; break;
-            case 4: if (enter) access_menu(); break;
             default: if (enter) goto out;
             }
         }
@@ -3522,6 +3524,7 @@ static int pause_menu(int ingame)
             case M_CRT: opt_crt = !opt_crt; plat_set_crt(opt_crt); break;
             case M_MODFEAT: if (enter) modern_menu(ingame); break;
             case M_INFO: if (enter) info_screen(); break;
+            case M_CHEATS: if (enter) access_menu(); break;
             case M_LANG:
                 if (enter) lang_menu();
                 else opt_lang = (opt_lang + (d < 0 ? LANG_N - 1 : 1)) % LANG_N;
@@ -4024,6 +4027,11 @@ static void first_start(void)
                     int y = 76 + i * 18, on = (i == 0) == (yes != 0);
                     if (on) vtext(pg, 160 - u8len(n) * 4 - 16, y, ">", 14);
                     vtext(pg, 160 - u8len(n) * 4, y, n, on ? 15 : 7);
+                }
+                {   /* what the chosen mode means */
+                    const char *d1 = yes ? T(S_MOD_D1) : T(S_CLA_D1), *d2 = yes ? T(S_MOD_D2) : "";
+                    vtext(pg, 160 - u8len(d1) * 4, 122, d1, 7);
+                    if (*d2) vtext(pg, 160 - u8len(d2) * 4, 132, d2, 7);
                 }
                 vtext(pg, 160 - u8len(T(S_HINT)) * 4, 150, T(S_HINT), 8);
             }

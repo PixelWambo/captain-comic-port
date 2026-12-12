@@ -11,7 +11,7 @@ reimplemented in C from the original shareware release (Revision 5).
 - Smooth scrolling, parallax backgrounds, modern jump, modern sound
 - Fullscreen, CRT filter, gamepad support, remappable controls
 - Save/load (5 slots), pause without menu (P)
-- Cheats: infinite lives, i-frames
+- Cheats: infinite lives, i-frames, invincibility
 - Menus in English, German, Italian, Spanish, Portuguese, Russian and Polish
 
 ## You need the original game files
