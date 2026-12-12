@@ -51,7 +51,6 @@ void plat_wait_vblank(void) { vt += 16667; }
 const char *plat_user_dir(void) { return "."; }
 void plat_set_fullscreen(int on) { (void)on; }
 int plat_get_fullscreen(void) { return 0; }
-void plat_set_crt(int on) { (void)on; }
 void plat_present(const uint32_t *rgb) { memcpy(last, rgb, sizeof last); }
 void plat_speaker(int on, int div, int kind, uint64_t t) { if (sndlog) fprintf(sndlog, "%llu %d %d %d\n", (unsigned long long)t, on, div, kind); }
 void plat_set_sound_style(int m) { (void)m; }

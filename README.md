@@ -9,7 +9,7 @@ reimplemented in C from the original shareware release (Revision 5).
 - Faithful game logic (verified step by step against the original DOS executable)
 - Modern mode or classic mode (chosen at first start)
 - Smooth scrolling, parallax backgrounds, modern jump, modern sound
-- Fullscreen, CRT filter, gamepad support, remappable controls
+- Fullscreen, gamepad support, remappable controls
 - Save/load (5 slots), pause without menu (P)
 - Cheats: infinite lives, i-frames, invincibility
 - Menus in English, German, Italian, Spanish, Portuguese, Russian and Polish

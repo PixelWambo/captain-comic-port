@@ -22,10 +22,6 @@ signed: "More info" -> "Run anyway".
 You can also pass the data folder as a parameter:
    CaptainComic.exe "C:\Games\Comic"
 
-Checking smoothness: start with  CaptainComic.exe -fps  and the window title
-shows the frame rate, the longest frame of the last second, the display's
-refresh rate and how the game syncs to it (vblank, DWM or timer).
-
 
 CONTROLS (original keys + extra keys)
 -------------------------------------
@@ -86,8 +82,6 @@ a saved game directly or jump straight into a new game with "Restart".
 
   Volume          0 (off) to 10, default 5 (50 %); the steps follow the ear
   Fullscreen      on/off (also F11 or Alt+Enter)
-  CRT filter      CRT monitor look: scanlines, slight blur, RGB mask,
-                  darkened edges
   Menu language   Enter opens the list of all languages, Left/Right
                   switches directly
   Modern features submenu:
@@ -188,9 +182,6 @@ The original moves the picture and the characters in 8-pixel steps, about
 for every screen refresh, so the background, Comic and the enemies glide
 smoothly. The game logic stays unchanged. In return, the picture shows the
 game about 1/10 second late. If you notice it, switch it off in the menu.
-Every frame is synchronised to the monitor's refresh (vblank). If it still
-stutters, try the window instead of fullscreen, switch off the CRT filter, or
-turn off G-Sync/FreeSync for the game.
 
 
 DIFFERENCES TO THE DOS VERSION
@@ -223,7 +214,7 @@ With MinGW-w64 (on Windows via MSYS2, or on Linux as a cross compiler):
 
 Files:
   src/comic.c          game engine (platform independent)
-  src/win32_main.c     Windows window, keyboard, gamepad, CRT filter
+  src/win32_main.c     Windows window, keyboard, gamepad
   src/synth.c          sound generation (original and modern)
   src/platform.h       interface between the two
   src/font8x8_basic.h, font8x8_ext_latin.h

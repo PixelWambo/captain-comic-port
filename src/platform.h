@@ -28,7 +28,6 @@ void     plat_wait_vblank(void);            /* wait for the next display refresh
 const char *plat_user_dir(void);            /* writable folder for settings/saves */
 void     plat_set_fullscreen(int on);
 int      plat_get_fullscreen(void);
-void     plat_set_crt(int on);              /* CRT look (scanlines etc.) */
 
 /* Engine entry points */
 int  comic_init(const char *gamedir, char *err, int errlen);

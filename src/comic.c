@@ -178,7 +178,7 @@ static int      opt_parallax = 1;
 static DList    dl[2], shown, prevshown, prev2shown;
 static uint64_t shown_t, tick_time_us;
 static int      draw_id;
-static int      opt_smooth = 1, opt_volume = 5, opt_modern = 1, opt_crt = 0, opt_full = 0, opt_modsnd = 1;
+static int      opt_smooth = 1, opt_volume = 5, opt_modern = 1, opt_full = 0, opt_modsnd = 1;
 static int      jump_edge, jump_buf, coyote;  /* modern jump state (port addition) */
 
 static int page_index(uint16_t pg) { return pg == 0 ? 0 : (pg == 0x2000 ? 1 : -1); }
@@ -2936,7 +2936,6 @@ static void cfg_load(void)
         if (sscanf(line, "volume=%d", &v) == 1 && v >= 0 && v <= 10) opt_volume = v;
         if (sscanf(line, "smooth=%d", &v) == 1) opt_smooth = v != 0;
         if (sscanf(line, "modernjump=%d", &v) == 1) opt_modern = v != 0;
-        if (sscanf(line, "crt=%d", &v) == 1) opt_crt = v != 0;
         if (sscanf(line, "parallax=%d", &v) == 1) opt_parallax = v != 0;
         if (sscanf(line, "inflives=%d", &v) == 1) opt_inflives = v != 0;
         if (sscanf(line, "lang=%d", &v) == 1 && v >= 0 && v < LANG_N) { opt_lang = v; lang_chosen = 1; }
@@ -2963,7 +2962,7 @@ static void cfg_save(void)
     user_path(path, sizeof path, "comicport.cfg");
     if (!(f = fopen(path, "w"))) return;
     opt_full = plat_get_fullscreen();
-    fprintf(f, "volume=%d\nsmooth=%d\nmodernjump=%d\nmodernsound=%d\nparallax=%d\ncrt=%d\nfullscreen=%d\nkeys=%02x,%02x,%02x,%02x,%02x,%02x\n", opt_volume, opt_smooth, opt_modern, opt_modsnd, opt_parallax, opt_crt, opt_full,
+    fprintf(f, "volume=%d\nsmooth=%d\nmodernjump=%d\nmodernsound=%d\nparallax=%d\nfullscreen=%d\nkeys=%02x,%02x,%02x,%02x,%02x,%02x\n", opt_volume, opt_smooth, opt_modern, opt_modsnd, opt_parallax, opt_full,
             keymap[0], keymap[1], keymap[2], keymap[3], keymap[4], keymap[5]);
     fprintf(f, "pad=%x,%x,%x,%x,%x,%x\n", padmap[0], padmap[1], padmap[2], padmap[3], padmap[4], padmap[5]);
     fprintf(f, "inflives=%d\niframes=%d\ninvuln=%d\n", opt_inflives, opt_iframes, opt_invuln);
@@ -3075,12 +3074,12 @@ static void vtext(uint16_t base, int x, int y, const char *s, int c)
 
 
 #define PORT_VERSION "1.2"
-enum { M_VOLUME, M_FULL, M_CRT, M_LANG, M_MODFEAT, M_CHEATS, M_SAVE, M_LOAD, M_KEYS, M_RESTART, M_TITLE, M_INFO, M_QUIT, M_COUNT };
+enum { M_VOLUME, M_FULL, M_LANG, M_MODFEAT, M_CHEATS, M_SAVE, M_LOAD, M_KEYS, M_RESTART, M_TITLE, M_INFO, M_QUIT, M_COUNT };
 static int menu_ingame;   /* 0 = opened on a title screen */
 
 static void menu_draw(int sel, int slot, const char *msg)
 {
-    const char *const items[M_COUNT] = { T(M_VOLUME), T(M_FULL), T(M_CRT), T(M_LANG), T(M_MODFEAT), T(MF_CHEATS),
+    const char *const items[M_COUNT] = { T(M_VOLUME), T(M_FULL), T(M_LANG), T(M_MODFEAT), T(MF_CHEATS),
         T(M_SAVE), T(M_LOAD), T(M_KEYS), T(M_RESTART), T(M_TITLE), T(M_INFO), T(M_QUIT) };
     uint16_t pg = vstart;
     char buf[64];
@@ -3102,7 +3101,6 @@ static void menu_draw(int sel, int slot, const char *msg)
             for (k = 0; k < 10; k++) vfill(pg, MRX - 70 + k * 7, y, 5, 8, k < opt_volume ? 10 : 8);
         }
         if (i == M_FULL) on = plat_get_fullscreen();
-        if (i == M_CRT) on = opt_crt;
         if (on >= 0) vtext(pg, MRX - u8len(on ? T(ON) : T(OFF)) * 8, y, on ? T(ON) : T(OFF), col);
         if (i == M_LANG) vtext(pg, MRX - u8len(T(LANGNAME)) * 8, y, T(LANGNAME), col);
         if (i == M_SAVE || i == M_LOAD) {
@@ -3212,7 +3210,7 @@ static void keys_draw(int sel, int pad, int capturing, const char *msg)
 static void access_draw(int sel)
 {
     const char *const it[4] = { T(CH_LIVES), T(CH_IFRAMES), T(CH_INVULN), T(BACK) };
-    const int hl[3][3] = { { T_CH_A1, T_CH_A2, -1 }, { T_CH_B1, T_CH_B2, T_CH_B3 }, { T_CH_C1, T_CH_C2, -1 } };
+    const int hl[3][3] = { { T_CH_A1, T_CH_A2, -1 }, { T_CH_B1, T_CH_B2, -1 }, { T_CH_C1, T_CH_C2, -1 } };
     uint16_t pg = vstart;
     int i;
     dl_invalidate_page(pg);
@@ -3483,7 +3481,6 @@ static int pause_menu(int ingame)
                 plat_set_fullscreen(!plat_get_fullscreen());
                 { int t; for (t = 0; t < 30; t++) idle(); }  /* let the window switch */
                 break;
-            case M_CRT: opt_crt = !opt_crt; plat_set_crt(opt_crt); break;
             case M_MODFEAT: if (enter) modern_menu(ingame); break;
             case M_INFO: if (enter) info_screen(); break;
             case M_CHEATS: if (enter) access_menu(); break;
@@ -4031,7 +4028,6 @@ void comic_run(void)
     if (f) { uint8_t k[6]; if (fread(k, 1, 6, f) == 6) memcpy(keymap, k, 6); fclose(f); }
     cfg_load();
     plat_set_volume(opt_volume);
-    plat_set_crt(opt_crt);
     plat_set_sound_style(opt_modsnd);
     if (opt_full) plat_set_fullscreen(1);
     r = setjmp(quit_jmp);

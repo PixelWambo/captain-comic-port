@@ -28,9 +28,6 @@ static DwmFlushFn       g_dwmflush;
 static void paint_dc(HDC dc);
 static void toggle_fullscreen(HWND h);
 static void pad_poll(void);
-static volatile LONG    g_crt;
-static uint32_t        *g_crtbuf;          /* CRT image at the exact output size */
-static int              g_crtw, g_crth, g_crtdirty = 1;
 typedef DWORD (WINAPI *XInputGetStateFn)(DWORD, XINPUT_STATE *);
 static XInputGetStateFn g_xget;
 static HANDLE           g_game_thread, g_audio_thread;
@@ -38,13 +35,6 @@ static int              g_fullscreen;
 static WINDOWPLACEMENT  g_wp;
 static unsigned char    g_down[128];
 static char             g_gamedir[MAX_PATH];
-#ifndef FPS_BUILD
-#define FPS_BUILD 0
-#endif
-static int              g_showfps = FPS_BUILD;   /* -fps, or always on in the FPS build */
-extern char             font8x8_basic[128][8];
-static int              g_kok;              /* vblank event usable */
-static uint64_t         g_refresh_us = 16667;
 
 /* ---------------- platform interface ---------------- */
 uint64_t plat_time_us(void)
@@ -80,98 +70,6 @@ int plat_poll_event(PlatEvent *ev)
     return r;
 }
 
-/* ---------------- CRT look ----------------
- * Rendered directly at the size it is shown at (no slow GDI scaling), split
- * across CPU cores. Per source line a "base row" (soft horizontal blur, RGB
- * aperture mask, horizontal vignette) is built once at output width; every
- * output row is then that base row times a scanline/vignette gain via a LUT. */
-#define CRT_MAXT 8
-typedef struct { int y0, y1; } CrtJob;
-static uint8_t  (*g_base)[3];               /* 200 rows x width x RGB */
-static int       g_basew;
-static int       g_ncpu = 1;
-
-static void crt_base(int w)
-{
-    static const int mask[3][3] = { { 256, 205, 205 }, { 205, 256, 205 }, { 205, 205, 256 } };
-    static int *colsx, *colvig;
-    int x, y;
-    if (g_basew != w) {
-        free(g_base); free(colsx); free(colvig);
-        g_base = (uint8_t (*)[3])malloc((size_t)w * 200 * 3);
-        colsx = (int *)malloc((size_t)w * sizeof(int));
-        colvig = (int *)malloc((size_t)w * sizeof(int));
-        for (x = 0; x < w; x++) {
-            double d = (x - w / 2.0) / (w / 2.0);
-            colsx[x] = x * 320 / w;
-            colvig[x] = (int)(256 * (1 - 0.08 * d * d));
-        }
-        g_basew = w;
-    }
-    for (y = 0; y < 200; y++) {
-        int line[320][3];
-        const uint32_t *s = g_frame + y * 320;
-        uint8_t (*o)[3] = g_base + (size_t)y * w;
-        for (x = 0; x < 320; x++) {
-            uint32_t c = s[x], l = s[x > 0 ? x - 1 : 0], r = s[x < 319 ? x + 1 : 319];
-            int ch;
-            for (ch = 0; ch < 3; ch++) {
-                int sh = 16 - 8 * ch;
-                line[x][ch] = (int)(((c >> sh) & 255) * 180 + ((l >> sh) & 255) * 38 + ((r >> sh) & 255) * 38) >> 8;
-            }
-        }
-        for (x = 0; x < w; x++) {
-            int sx = colsx[x], ph = x % 3, vig = colvig[x], ch;
-            for (ch = 0; ch < 3; ch++) {
-                int v = line[sx][ch] * mask[ph][ch] >> 8;
-                o[x][ch] = (uint8_t)(v * vig >> 8);
-            }
-        }
-    }
-}
-
-static DWORD WINAPI crt_rows(LPVOID arg)
-{
-    CrtJob *j = (CrtJob *)arg;
-    int w = g_crtw, h = g_crth, y, x, i;
-    /* strong scanlines when there is room for them, gentler on small windows */
-    double depth = h >= 800 ? 0.55 : (h >= 500 ? 0.40 : 0.20);
-    for (y = j->y0; y < j->y1; y++) {
-        double pos = (y + 0.5) * 200.0 / h, frac = pos - (int)pos, dv = (y - h / 2.0) / (h / 2.0);
-        double g = (1 - depth + depth * sin(3.14159265 * frac)) * (1 - 0.10 * dv * dv) * 1.45;
-        uint8_t lut[256];
-        const uint8_t (*b)[3] = (const uint8_t (*)[3])(g_base + (size_t)((int)pos < 200 ? (int)pos : 199) * w);
-        uint32_t *o = g_crtbuf + (size_t)y * w;
-        for (i = 0; i < 256; i++) { int v = (int)(i * g + 0.5); lut[i] = (uint8_t)(v > 255 ? 255 : v); }
-        for (x = 0; x < w; x++) o[x] = (uint32_t)lut[b[x][0]] << 16 | (uint32_t)lut[b[x][1]] << 8 | lut[b[x][2]];
-    }
-    return 0;
-}
-
-/* caller holds g_lock */
-static void crt_build(int w, int h)
-{
-    CrtJob jobs[CRT_MAXT];
-    HANDLE th[CRT_MAXT];
-    int n = g_ncpu, i, nt = 0;
-    if (w < 16 || h < 16) return;
-    if (w != g_crtw || h != g_crth) {
-        free(g_crtbuf);
-        g_crtbuf = (uint32_t *)malloc((size_t)w * h * 4);
-        g_crtw = w; g_crth = h;
-        if (!g_crtbuf) { g_crtw = g_crth = 0; return; }
-    }
-    crt_base(w);
-    if ((size_t)w * h < 400000) n = 1;
-    for (i = 0; i < n; i++) { jobs[i].y0 = h * i / n; jobs[i].y1 = h * (i + 1) / n; }
-    for (i = 1; i < n; i++) if ((th[nt] = CreateThread(NULL, 0, crt_rows, &jobs[i], 0, NULL))) nt++; else crt_rows(&jobs[i]);
-    crt_rows(&jobs[0]);
-    if (nt) WaitForMultipleObjects((DWORD)nt, th, TRUE, INFINITE);
-    for (i = 0; i < nt; i++) CloseHandle(th[i]);
-    g_crtdirty = 0;
-}
-
-void plat_set_crt(int on) { InterlockedExchange(&g_crt, on ? 1 : 0); g_crtdirty = 1; }
 void plat_set_fullscreen(int on) { if ((on != 0) != (g_fullscreen != 0)) PostMessage(g_hwnd, WM_APP_FULLSCREEN, 0, 0); }
 int  plat_get_fullscreen(void) { return g_fullscreen; }
 
@@ -225,135 +123,27 @@ static void pad_poll(void)
     g_padbtn = b;
 }
 
-/* frame-rate overlay: two lines in the top left corner, also visible in fullscreen */
-static char g_fpsline[2][48];
-static void fps_overlay(uint32_t *f)
-{
-    int l, i, r, c, len[2], w = 0;
-    for (l = 0; l < 2; l++) { len[l] = (int)strlen(g_fpsline[l]); if (len[l] > w) w = len[l]; }
-    if (!w) return;
-    for (r = 0; r < 20; r++) for (c = 0; c < w * 8 + 4 && c < 320; c++) f[r * 320 + c] = 0x000000;
-    for (l = 0; l < 2; l++)
-        for (i = 0; i < len[l]; i++) {
-            const char *g = font8x8_basic[g_fpsline[l][i] & 0x7f];
-            for (r = 0; r < 8; r++) for (c = 0; c < 8; c++)
-                if ((g[r] >> c) & 1) {
-                    int x = 2 + i * 8 + c;
-                    if (x < 320) f[(2 + l * 9 + r) * 320 + x] = l == 0 ? 0xffff55 : 0xffffff;
-                }
-        }
-}
-
 void plat_present(const uint32_t *rgb)
 {
     HDC dc;
-    static uint32_t ov[320 * 200];
-    if (g_showfps) { memcpy(ov, rgb, sizeof ov); fps_overlay(ov); rgb = ov; }
     EnterCriticalSection(&g_lock);
-    if (memcmp(g_frame, rgb, sizeof g_frame) != 0) { memcpy(g_frame, rgb, sizeof g_frame); g_crtdirty = 1; }
+    memcpy(g_frame, rgb, sizeof g_frame);
     LeaveCriticalSection(&g_lock);
     if (IsIconic(g_hwnd)) return;
     dc = GetDC(g_hwnd);        /* draw right away, so frames line up with the refresh */
     if (dc) { paint_dc(dc); ReleaseDC(g_hwnd, dc); }
-    if (g_showfps) {
-        static uint64_t t_last, t_sec, worst; static int n;
-        uint64_t t = plat_time_us();
-        if (t_last && t - t_last > worst) worst = t - t_last;
-        t_last = t; n++;
-        if (t - t_sec >= 1000000) {
-            char title[128];
-            const char *sync = g_kok ? "vblank" : g_dwmflush ? "DWM" : "timer";
-            double hz = 1000000.0 / (double)g_refresh_us;
-            snprintf(title, sizeof title, "Captain Comic - %d fps, longest frame %.1f ms, display %.0f Hz (%s)",
-                     n, worst / 1000.0, hz, sync);
-            SetWindowTextA(g_hwnd, title);
-            snprintf(g_fpsline[0], sizeof g_fpsline[0], "%d FPS  max %.1f ms", n, worst / 1000.0);
-            snprintf(g_fpsline[1], sizeof g_fpsline[1], "%.0f Hz %s%s", hz, sync, g_fullscreen ? " full" : " window");
-            {   /* the same numbers, once a second, into fps_log.txt next to the game */
-                static FILE *lf; static int tried;
-                if (!tried) { char path[MAX_PATH + 16]; tried = 1; snprintf(path, sizeof path, "%s\\fps_log.txt", g_gamedir); lf = fopen(path, "w"); }
-                if (lf) { fprintf(lf, "%llu s: %d fps, longest frame %.1f ms, %.0f Hz, %s, %s\n",
-                                  (unsigned long long)(t / 1000000), n, worst / 1000.0, hz, sync, g_fullscreen ? "fullscreen" : "window"); fflush(lf); }
-            }
-            t_sec = t; n = 0; worst = 0;
-        }
-    }
 }
 
 void plat_set_volume(int vol) { synth_set_volume((vol < 0 ? 0 : (vol > 10 ? 10 : vol)) / 10.0); }
 
-/* Waiting for the display's refresh (vblank), so every frame is shown for exactly
- * one refresh. Best: the driver's vblank event of the monitor the window is on
- * (D3DKMT, Windows 8+). Then DWM's frame timing. Last resort: sleep for one
- * refresh period of the monitor. */
-typedef struct { HDC hDc; UINT hAdapter; LUID AdapterLuid; UINT VidPnSourceId; } KMT_OPEN;
-typedef struct { UINT hAdapter; UINT hDevice; UINT VidPnSourceId; } KMT_WAITVB;
-typedef struct { UINT hAdapter; } KMT_CLOSE;
-typedef LONG (APIENTRY *KmtOpenFn)(KMT_OPEN *);
-typedef LONG (APIENTRY *KmtWaitFn)(const KMT_WAITVB *);
-typedef LONG (APIENTRY *KmtCloseFn)(const KMT_CLOSE *);
-static KmtOpenFn  g_kopen;
-static KmtWaitFn  g_kwait;
-static KmtCloseFn g_kclose;
-static HMONITOR   g_kmon;
-static KMT_WAITVB g_kvb;
-static int        g_kfails;
-
-static void vblank_open(void)
-{
-    HMONITOR mon = MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST);
-    MONITORINFOEXA mi;
-    DEVMODEA dm;
-    if (mon == g_kmon) return;
-    if (g_kok && g_kclose) { KMT_CLOSE c; c.hAdapter = g_kvb.hAdapter; g_kclose(&c); }
-    g_kok = 0; g_kmon = mon;
-    memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
-    if (!GetMonitorInfoA(mon, (MONITORINFO *)&mi)) return;
-    memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
-    if (EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30 && dm.dmDisplayFrequency <= 500)
-        g_refresh_us = 1000000 / dm.dmDisplayFrequency;
-    if (g_kopen && g_kwait && g_kfails < 3) {
-        HDC dc = CreateDCA(NULL, mi.szDevice, NULL, NULL);
-        if (dc) {
-            KMT_OPEN o;
-            memset(&o, 0, sizeof o); o.hDc = dc;
-            if (g_kopen(&o) == 0) {
-                g_kvb.hAdapter = o.hAdapter; g_kvb.hDevice = 0; g_kvb.VidPnSourceId = o.VidPnSourceId;
-                g_kok = 1;
-            }
-            DeleteDC(dc);
-        }
-    }
-}
-
 void plat_wait_vblank(void)
 {
-    uint64_t t0 = plat_time_us(), el;
-    if (IsIconic(g_hwnd)) { Sleep(16); return; }
-    if (!g_kopen) {
-        HMODULE gdi = GetModuleHandleA("gdi32.dll");
-        if (gdi) {
-            g_kopen = (KmtOpenFn)(void *)GetProcAddress(gdi, "D3DKMTOpenAdapterFromHdc");
-            g_kwait = (KmtWaitFn)(void *)GetProcAddress(gdi, "D3DKMTWaitForVerticalBlankEvent");
-            g_kclose = (KmtCloseFn)(void *)GetProcAddress(gdi, "D3DKMTCloseAdapter");
-        }
-        if (!g_kopen) g_kopen = (KmtOpenFn)(void *)1;     /* (looked, not there) */
-    }
-    if (g_kopen != (KmtOpenFn)(void *)1) vblank_open();
-    if (g_kok) {
-        if (g_kwait(&g_kvb) == 0) {
-            el = plat_time_us() - t0;
-            if (el > 500) { g_kfails = 0; return; }       /* a real wait */
-        }
-        if (++g_kfails >= 30) { g_kok = 0; g_kfails = 3; }   /* not usable here: use DWM */
-    }
-    if (g_dwmflush && SUCCEEDED(g_dwmflush()) && plat_time_us() - t0 > 2000) return;
-    /* no display timing available: wait one refresh period of the monitor */
-    el = plat_time_us() - t0;
-    if (el < g_refresh_us) {
-        uint64_t end = t0 + g_refresh_us;
-        if (g_refresh_us - el > 2000) Sleep((DWORD)((g_refresh_us - el - 1500) / 1000));
-        while (plat_time_us() < end) Sleep(0);
+    uint64_t t0 = plat_time_us();
+    if (!IsIconic(g_hwnd) && g_dwmflush && SUCCEEDED(g_dwmflush()) && plat_time_us() - t0 > 2000) return;
+    /* no compositor timing available: approximate 60 Hz */
+    {
+        uint64_t el = plat_time_us() - t0;
+        if (el < 16000) Sleep((DWORD)((16000 - el) / 1000));
     }
 }
 
@@ -469,16 +259,8 @@ static void paint_dc(HDC dc)
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     SetStretchBltMode(dc, COLORONCOLOR);
     EnterCriticalSection(&g_lock);
-    if (g_crt && w >= 16 && hgt >= 16) {
-        if (g_crtdirty || w != g_crtw || hgt != g_crth) crt_build(w, hgt);
-        if (g_crtbuf && g_crtw == w && g_crth == hgt) {
-            bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -hgt;
-            SetDIBitsToDevice(dc, x, y, (DWORD)w, (DWORD)hgt, 0, 0, 0, (UINT)hgt, g_crtbuf, &bi, DIB_RGB_COLORS);
-        }
-    } else {
-        bi.bmiHeader.biWidth = 320; bi.bmiHeader.biHeight = -200;
-        StretchDIBits(dc, x, y, w, hgt, 0, 0, 320, 200, g_frame, &bi, DIB_RGB_COLORS, SRCCOPY);
-    }
+    bi.bmiHeader.biWidth = 320; bi.bmiHeader.biHeight = -200;
+    StretchDIBits(dc, x, y, w, hgt, 0, 0, 320, 200, g_frame, &bi, DIB_RGB_COLORS, SRCCOPY);
     LeaveCriticalSection(&g_lock);
     {
         HBRUSH b = (HBRUSH)GetStockObject(BLACK_BRUSH);
@@ -580,20 +362,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     (void)prev;
 
     SetProcessDPIAware();
-    {
-        SYSTEM_INFO si;
-        GetSystemInfo(&si);
-        g_ncpu = (int)si.dwNumberOfProcessors;
-        if (g_ncpu < 1) g_ncpu = 1;
-        if (g_ncpu > CRT_MAXT) g_ncpu = CRT_MAXT;
-    }
     QueryPerformanceFrequency(&g_freq);
     InitializeCriticalSection(&g_lock);
     timeBeginPeriod(1);
 
-    /* -fps: frame rate and the longest frame in the window title (for checking smoothness) */
-    while (cmd && *cmd == ' ') cmd++;
-    if (cmd && strncmp(cmd, "-fps", 4) == 0 && (cmd[4] == 0 || cmd[4] == ' ')) { g_showfps = 1; cmd += 4; while (*cmd == ' ') cmd++; }
     /* game data folder: command line argument, else the folder of this .exe */
     if (cmd && *cmd) {
         lstrcpynA(g_gamedir, cmd, MAX_PATH);
