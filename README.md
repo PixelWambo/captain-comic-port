@@ -19,6 +19,9 @@ This repository contains **no game data**. Put `CaptainComic.exe` into a folder 
 files of the freely distributed shareware version of Captain Comic (Revision 5):
 `COMIC.EXE`, `*.TT2`, `*.PT`, `*.SHP`, `SYS000.EGA` … `SYS005.EGA`.
 
+## Download:
+See Releases: https://github.com/PixelWambo/captain-comic-port/releases
+
 ## Building
 With MinGW-w64 (Linux cross compiler or MSYS2 on Windows):
 
